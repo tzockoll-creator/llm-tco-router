@@ -1,0 +1,605 @@
+# 30 Enterprise Benchmark Prompts for llm-tco-router
+# Split evenly: 10 Simple (exact_label), 10 Medium (json_schema), 10 Hard (numeric_tolerance)
+# Note: expected_schema holds ONLY structural types/nullability for smart_router cascade validation;
+# ground truth (expected / expected_values) is consumed exclusively by evals/assert_quality.py.
+
+# ==============================================================================
+# TIER 1: SIMPLE (10 prompts — support ticket routing, sentiment/intent, entity extraction)
+# ==============================================================================
+
+- description: "S01: Support ticket routing - Billing"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "BILLING"
+    prompt: |
+      Route this enterprise support ticket to exactly one department: BILLING, SECURITY, TECHNICAL, LEGAL, or SALES.
+      Ticket: "Hi team, we were double-charged on invoice #INV-88412 for our March renewal and need a credit note issued."
+      Respond with ONLY the exact department label and nothing else.
+
+- description: "S02: Support ticket routing - Security"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "SECURITY"
+    prompt: |
+      Route this enterprise support ticket to exactly one department: BILLING, SECURITY, TECHNICAL, LEGAL, or SALES.
+      Ticket: "Our SOC detected an unfamiliar OAuth token accessing our audit logs from an external IP. Please revoke sessions immediately."
+      Respond with ONLY the exact department label and nothing else.
+
+- description: "S03: Support ticket routing - Technical"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "TECHNICAL"
+    prompt: |
+      Route this enterprise support ticket to exactly one department: BILLING, SECURITY, TECHNICAL, LEGAL, or SALES.
+      Ticket: "Our webhook endpoint started receiving HTTP 502 timeouts from your ingestion API right after the v2.4 SDK upgrade."
+      Respond with ONLY the exact department label and nothing else.
+
+- description: "S04: Support ticket routing - Legal"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "LEGAL"
+    prompt: |
+      Route this enterprise support ticket to exactly one department: BILLING, SECURITY, TECHNICAL, LEGAL, or SALES.
+      Ticket: "Procurement needs your General Counsel to redline our GDPR Data Processing Addendum and Standard Contractual Clauses."
+      Respond with ONLY the exact department label and nothing else.
+
+- description: "S05: Sentiment tagging - Negative"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "NEGATIVE"
+    prompt: |
+      Classify the customer sentiment as exactly one label: POSITIVE, NEUTRAL, or NEGATIVE.
+      Message: "This is the third outage this month and nobody from support has updated our P1 ticket in six hours. Completely unacceptable."
+      Respond with ONLY the exact sentiment label and nothing else.
+
+- description: "S06: Sentiment tagging - Positive"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "POSITIVE"
+    prompt: |
+      Classify the customer sentiment as exactly one label: POSITIVE, NEUTRAL, or NEGATIVE.
+      Message: "Huge kudos to Maya on your onboarding team—our SSO cutover finished 20 minutes ahead of schedule without a single hiccup!"
+      Respond with ONLY the exact sentiment label and nothing else.
+
+- description: "S07: Intent tagging - Cancel subscription"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "CANCEL_SUBSCRIPTION"
+    prompt: |
+      Classify the customer intent as exactly one label: CANCEL_SUBSCRIPTION, UPGRADE_PLAN, REFUND_REQUEST, or FEATURE_REQUEST.
+      Message: "We are consolidating vendors next quarter, so please turn off auto-renew and close our workspace at the end of the current term."
+      Respond with ONLY the exact intent label and nothing else.
+
+- description: "S08: Intent tagging - Upgrade plan"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "UPGRADE_PLAN"
+    prompt: |
+      Classify the customer intent as exactly one label: CANCEL_SUBSCRIPTION, UPGRADE_PLAN, REFUND_REQUEST, or FEATURE_REQUEST.
+      Message: "We're expanding from 40 to 120 seats next week and want to move from Growth to Enterprise so we get SAML SSO and audit exports."
+      Respond with ONLY the exact intent label and nothing else.
+
+- description: "S09: Single entity extraction - Account ID"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "ACCT-90421"
+    prompt: |
+      Extract the exact Account ID from the message below.
+      Message: "Fwd: Urgent sync issue — please check org Northwind Logistics (reference ACCT-90421) before their 3pm QBR."
+      Respond with ONLY the exact Account ID and nothing else.
+
+- description: "S10: Single entity extraction - ISO currency code"
+  vars:
+    tier: simple
+    assert_mode: exact_label
+    expected: "GBP"
+    prompt: |
+      Extract the 3-letter ISO currency code requested for settlement from the note below.
+      Note: "Although the parent company is headquartered in Zurich, all UK subsidiary invoices must be settled in British Pounds (GBP)."
+      Respond with ONLY the 3-letter ISO currency code and nothing else.
+
+# ==============================================================================
+# TIER 2: MEDIUM (10 prompts — strict JSON extraction with NULL/missing field handling)
+# ==============================================================================
+
+- description: "M01: Messy invoice extraction with missing PO number"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      vendor_name: "str"
+      invoice_number: "str"
+      po_number: "str|null"
+      total_amount: "float"
+      currency: "str"
+    required_keys:
+      - vendor_name
+      - invoice_number
+      - po_number
+      - total_amount
+      - currency
+    expected_values:
+      vendor_name: "Apex Cloud Systems"
+      invoice_number: "INV-2026-4419"
+      po_number: null
+      total_amount: 4825.50
+      currency: "USD"
+    prompt: |
+      Extract structured fields from the messy invoice email below into a valid JSON object.
+      Required keys: vendor_name (string), invoice_number (string), po_number (string or null), total_amount (number), currency (3-letter ISO string).
+      If a field is not provided in the text, set its value to JSON null (do NOT use "N/A" or empty string).
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Hey AP!! Forwarding bill from Apex Cloud Systems -- looks like ref # INV-2026-4419 dated Oct 4.
+      Ops never gave us a purchase order for this one so just route to Sarah for manual signoff.
+      Grand total due: $4,825.50 USD (Net 30)."
+
+- description: "M02: Vendor onboarding email with missing tax ID and phone"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      company_name: "str"
+      contact_email: "str"
+      tax_id: "str|null"
+      phone: "str|null"
+      payment_terms_days: "int"
+    required_keys:
+      - company_name
+      - contact_email
+      - tax_id
+      - phone
+      - payment_terms_days
+    expected_values:
+      company_name: "Boreal Analytics GmbH"
+      contact_email: "ar@boreal-analytics.de"
+      tax_id: null
+      phone: null
+      payment_terms_days: 45
+    prompt: |
+      Extract vendor onboarding details from the email below into a valid JSON object.
+      Required keys: company_name (string), contact_email (string), tax_id (string or null), phone (string or null), payment_terms_days (integer).
+      If a field is missing or not yet available, set it to JSON null.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Hi Procurement, please set up Boreal Analytics GmbH in NetSuite. Send remittance notices to ar@boreal-analytics.de.
+      Our finance director is still finalizing the VAT/Tax ID registration so we'll follow up with that next week.
+      Standard terms are Net 45. Best to reach us by email only."
+
+- description: "M03: Forwarded SaaS renewal thread with missing discount code"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      customer_name: "str"
+      seat_count: "int"
+      discount_code: "str|null"
+      auto_renew: "bool"
+      renewal_date: "str"
+    required_keys:
+      - customer_name
+      - seat_count
+      - discount_code
+      - auto_renew
+      - renewal_date
+    expected_values:
+      customer_name: "Meridian Health Corp"
+      seat_count: 85
+      discount_code: null
+      auto_renew: false
+      renewal_date: "2026-11-15"
+    prompt: |
+      Extract subscription renewal metadata from the messy email thread below into a valid JSON object.
+      Required keys: customer_name (string), seat_count (integer), discount_code (string or null), auto_renew (boolean), renewal_date (YYYY-MM-DD string).
+      Use JSON null if a field is absent.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Re: Q4 Renewal - Meridian Health Corp
+      Confirmed with their IT VP: keeping 85 seats for the upcoming term starting November 15, 2026.
+      Legal explicitly opted OUT of automatic renewal. No promo or discount code applies on this order."
+
+- description: "M04: Corporate travel receipt with missing project code and tip"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      employee_name: "str"
+      merchant: "str"
+      expense_date: "str"
+      subtotal: "float"
+      tip_amount: "float|null"
+      project_code: "str|null"
+    required_keys:
+      - employee_name
+      - merchant
+      - expense_date
+      - subtotal
+      - tip_amount
+      - project_code
+    expected_values:
+      employee_name: "Devon Patel"
+      merchant: "Harborview Bistro"
+      expense_date: "2026-09-18"
+      subtotal: 142.80
+      tip_amount: null
+      project_code: null
+    prompt: |
+      Extract corporate expense fields from the messy receipt note below into a valid JSON object.
+      Required keys: employee_name (string), merchant (string), expense_date (YYYY-MM-DD string), subtotal (number), tip_amount (number or null), project_code (string or null).
+      Set missing fields to JSON null.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Submitted by: Devon Patel | Client dinner @ Harborview Bistro on Sept 18, 2026.
+      Food & Bev subtotal: $142.80. Receipt was cut off at the bottom so tip line isn't shown.
+      Forgot to attach a client project code—please leave blank for manager review."
+
+- description: "M05: Purchase order amendment with missing approver email"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      po_number: "str"
+      item_sku: "str"
+      quantity: "int"
+      unit_price: "float"
+      approver_email: "str|null"
+    required_keys:
+      - po_number
+      - item_sku
+      - quantity
+      - unit_price
+      - approver_email
+    expected_values:
+      po_number: "PO-77310"
+      item_sku: "SRV-GPU-4090"
+      quantity: 12
+      unit_price: 1850.0
+      approver_email: null
+    prompt: |
+      Extract purchase order fields from the Slack transcript below into a valid JSON object.
+      Required keys: po_number (string), item_sku (string), quantity (integer), unit_price (number), approver_email (string or null).
+      Set unavailable fields to JSON null.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "[10:14] OpsBot: Amendment requested for PO-77310 -> update SKU SRV-GPU-4090 qty to 12 units at $1,850.00 each.
+      [10:16] Marcus: VP Finance gave verbal OK in standup, no approver email on file yet."
+
+- description: "M06: Customer incident report with missing resolution timestamp"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      incident_id: "str"
+      severity: "str"
+      affected_region: "str"
+      root_cause: "str|null"
+      resolved_at: "str|null"
+    required_keys:
+      - incident_id
+      - severity
+      - affected_region
+      - root_cause
+      - resolved_at
+    expected_values:
+      incident_id: "INC-5092"
+      severity: "SEV1"
+      affected_region: "eu-central-1"
+      root_cause: "expired TLS certificate"
+      resolved_at: null
+    prompt: |
+      Extract incident summary fields from the status update below into a valid JSON object.
+      Required keys: incident_id (string), severity (string), affected_region (string), root_cause (string or null), resolved_at (string or null).
+      Use JSON null for any unknown or pending field.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "UPDATE [INC-5092] (SEV1) — Impact isolated to eu-central-1 ingress gateway.
+      Engineers confirmed root cause is an expired TLS certificate on the load balancer.
+      Fix is currently rolling out; issue is NOT yet resolved."
+
+- description: "M07: Freight bill of lading with missing container seal and hazmat false"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      shipment_id: "str"
+      carrier: "str"
+      weight_kg: "float"
+      hazmat: "bool"
+      seal_number: "str|null"
+    required_keys:
+      - shipment_id
+      - carrier
+      - weight_kg
+      - hazmat
+      - seal_number
+    expected_values:
+      shipment_id: "SHP-30198"
+      carrier: "Maersk Line"
+      weight_kg: 1420.5
+      hazmat: false
+      seal_number: null
+    prompt: |
+      Extract logistics fields from the dispatch note below into a valid JSON object.
+      Required keys: shipment_id (string), carrier (string), weight_kg (number), hazmat (boolean), seal_number (string or null).
+      Use JSON null when a field is omitted.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Dispatch Notice — Shipment SHP-30198 booked via Maersk Line.
+      Gross cargo weight: 1,420.5 kg (non-hazardous industrial sensors).
+      Container seal number was not recorded by the warehouse dock."
+
+- description: "M08: Credit memo request with missing original invoice date"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      account_id: "str"
+      invoice_number: "str"
+      credit_amount: "float"
+      original_invoice_date: "str|null"
+      reason_code: "str"
+    required_keys:
+      - account_id
+      - invoice_number
+      - credit_amount
+      - original_invoice_date
+      - reason_code
+    expected_values:
+      account_id: "ACCT-33810"
+      invoice_number: "INV-99201"
+      credit_amount: 650.0
+      original_invoice_date: null
+      reason_code: "DUPLICATE_BILLING"
+    prompt: |
+      Extract billing credit fields from the internal note below into a valid JSON object.
+      Required keys: account_id (string), invoice_number (string), credit_amount (number), original_invoice_date (YYYY-MM-DD string or null), reason_code (string: DUPLICATE_BILLING, SLA_CREDIT, or PRICING_ERROR).
+      Use JSON null if a field is not stated.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Billing Ops: Please issue a $650.00 credit against INV-99201 for account ACCT-33810.
+      Customer was billed twice for the same add-on module. I don't have the original invoice date handy."
+
+- description: "M09: Enterprise contract abstract with missing governing law and cap"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      counterparty: "str"
+      effective_date: "str"
+      term_months: "int"
+      governing_law: "str|null"
+      liability_cap_usd: "float|null"
+    required_keys:
+      - counterparty
+      - effective_date
+      - term_months
+      - governing_law
+      - liability_cap_usd
+    expected_values:
+      counterparty: "Kestrel Robotics Inc."
+      effective_date: "2026-07-01"
+      term_months: 36
+      governing_law: null
+      liability_cap_usd: null
+    prompt: |
+      Extract contract summary metadata from the legal intake note below into a valid JSON object.
+      Required keys: counterparty (string), effective_date (YYYY-MM-DD string), term_months (integer), governing_law (string or null), liability_cap_usd (number or null).
+      Set unagreed or unspecified fields to JSON null.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Intake: New 3-year MSA with Kestrel Robotics Inc., effective July 1, 2026.
+      Both sides are still negotiating the governing law jurisdiction and the dollar liability cap, so neither is finalized."
+
+- description: "M10: Support escalation with missing callback number and null workaround"
+  vars:
+    tier: medium
+    assert_mode: json_schema
+    expected_schema:
+      ticket_id: "str"
+      customer_tier: "str"
+      product_module: "str"
+      callback_phone: "str|null"
+      workaround_available: "bool"
+    required_keys:
+      - ticket_id
+      - customer_tier
+      - product_module
+      - callback_phone
+      - workaround_available
+    expected_values:
+      ticket_id: "ZD-48219"
+      customer_tier: "ENTERPRISE"
+      product_module: "SSO_SAML"
+      callback_phone: null
+      workaround_available: false
+    prompt: |
+      Extract escalation details from the ticket summary below into a valid JSON object.
+      Required keys: ticket_id (string), customer_tier (string: STARTER, GROWTH, or ENTERPRISE), product_module (string: BILLING, API_GATEWAY, or SSO_SAML), callback_phone (string or null), workaround_available (boolean).
+      Use JSON null if not provided.
+      Return ONLY a valid JSON object with no markdown fences and no extra text.
+
+      TEXT:
+      "Escalation ZD-48219: Enterprise-tier customer locked out of Okta SAML single sign-on across all 400 employees.
+      No temporary workaround exists. Customer requested email-only updates (no phone number listed)."
+
+# ==============================================================================
+# TIER 3: HARD (10 prompts — multi-step SaaS financial math, contract/policy conflicts, traps)
+# ==============================================================================
+
+- description: "H01: Mid-cycle seat proration + expansion discount + tax-before-credit trap"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 14399.76
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact final USD amount due on this mid-cycle SaaS expansion invoice:
+      - Customer currently has 100 paid seats on a 365-day annual contract at $576.00/seat/year.
+      - Mid-cycle, with exactly 219 days remaining in the 365-day term (exact proration fraction = 219/365), they add 50 new seats.
+      - Volume Tier Rule: Reaching >= 150 total active seats grants a 15% discount, applied ONLY to the 50 newly added seats (never retroactively to existing seats).
+      - Sales Tax Rule: 8.25% sales tax applies to the discounted expansion subtotal BEFORE applying any credit memo.
+      - Credits & Vouchers: Customer has a $1,500.00 SaaS credit memo (applied post-tax) AND a $2,000.00 Professional Services implementation voucher (explicitly non-applicable to SaaS seat licenses).
+      Show brief reasoning and end your response with the final USD amount as the last number.
+
+- description: "H02: Net Revenue Retention (NRR %) with cohort exclusions and win-back trap"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 107.50
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact annual Net Revenue Retention (NRR) percentage for the Jan 1 customer cohort:
+      - Starting Jan 1 recurring SaaS ARR for the cohort: $4,200,000.
+      - During the year, this starting cohort had:
+        * +$840,000 in recurring expansion ARR
+        * -$210,000 in recurring contraction ARR
+        * -$315,000 in gross churn ARR
+        * $350,000 in one-time onboarding services billed to this cohort (non-recurring)
+      - Also during the year:
+        * $900,000 in New Logo ARR from newly acquired customers
+        * $63,000 ARR from a churned Jan 1 account reactivated after 120 days; under RevOps policy, win-backs after >90 days of churn are classified as New Logo ARR and excluded from cohort NRR.
+      Return the final NRR as a percentage value (e.g., 105.25) as the last number in your response.
+
+- description: "H03: Graduated API overage tiers + SLA credit scope trap"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 7075.00
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact net October invoice in USD for this API platform customer:
+      - Base Monthly Platform Fee: $2,500.00 (includes the first 1,000,000 API calls).
+      - October total usage: 4,400,000 API calls.
+      - Graduated (marginal) overage pricing:
+        * Calls 1,000,001 to 2,500,000: $1.80 per 1,000 calls
+        * Calls 2,500,001 to 4,000,000: $1.40 per 1,000 calls
+        * Calls above 4,000,000: $1.00 per 1,000 calls
+      - SLA Outage Credit: An outage dropped October availability to 99.39%, qualifying for a 25% SLA credit.
+      - Contract Clause: SLA credits apply ONLY to the Base Monthly Platform Fee (excluding usage overages) and are capped at $1,000.00 per month.
+      End your response with the final net USD invoice amount as the last number.
+
+- description: "H04: Contract precedence conflict (MSA vs Order Form vs DPA) liability cap"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 810000.00
+    tolerance: 0.01
+    prompt: |
+      Resolve the contract precedence conflict and determine the exact maximum USD liability Vendor must pay:
+      - Customer Annual Contract Value (ACV): $360,000.
+      - Fees actually paid by Customer in the preceding 12 months: $270,000 (Month 9 of initial term).
+      - MSA Section 10.1: General liability cap is 1x fees paid in the preceding 12 months.
+      - MSA Section 10.2: Super-cap for confidentiality/data breaches is 2x ACV.
+      - Order Form #4: "Amends MSA Section 10.1 to a fixed $400,000 general cap. Order Form supersedes MSA in any conflict, EXCEPT that the Data Protection Addendum (DPA) always governs data breach liability."
+      - DPA Section 7: "For any security incident exposing Personal Data, Vendor's aggregate liability is capped at 3x fees actually paid in the preceding 12 months, subject to a hard ceiling of $1,000,000, superseding any conflicting MSA or Order Form cap."
+      - Incident: A security breach exposes Personal Data resulting in $1,150,000 in verified damages.
+      End your response with the exact USD liability payout as the last number.
+
+- description: "H05: Multi-year ARR ramp with CPI collar (floor + cap) and non-recurring distractor"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 270461.52
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact Year 4 recurring ARR in USD for this 4-year enterprise agreement:
+      - Year 1 recurring ARR: $240,000.00.
+      - Annual Uplift Collar: Each subsequent year's recurring ARR increases by published CPI, floored at 3.0% minimum and capped at 5.0% maximum per year (compounding annually on prior-year recurring ARR).
+      - Published CPI rates:
+        * Entering Year 2: 6.8%
+        * Entering Year 3: 1.9%
+        * Entering Year 4: 4.2%
+      - Note: In Year 3, customer also paid a $10,000.00 one-time data migration add-on (explicitly non-recurring and excluded from the recurring ARR base).
+      End your response with the exact Year 4 recurring ARR in USD as the last number.
+
+- description: "H06: ASC 606 deferred revenue recognition with go-live start and bundled onboarding"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 127500.00
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact remaining Deferred Revenue balance in USD as of December 31 under ASC 606:
+      - On March 1, customer signs a 24-month SaaS contract for $180,000 total ($7,500/month), paid 100% upfront on March 1.
+      - Customer also pays a $24,000 non-refundable onboarding fee on March 1. Because onboarding has no standalone value without the SaaS platform, ASC 606 requires combining it with the SaaS subscription and recognizing both ratably over the 24-month service term starting on the go-live date (April 1), NOT the contract signature date.
+      - Customer also paid $15,000 for standalone custom API consulting delivered and accepted in March (a distinct performance obligation recognized immediately in March).
+      - Exactly 9 full months of SaaS service have elapsed from April 1 through December 31.
+      End your response with the exact remaining Deferred Revenue balance in USD as the last number.
+
+- description: "H07: Gross-margin-adjusted New-Logo CAC payback period (months)"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 16.00
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact New-Logo CAC Payback Period in months:
+      - Q3 Total Sales & Marketing spend: $648,000, which includes $72,000 spent exclusively on existing-customer renewal retention (company policy excludes retention spend from New-Logo CAC).
+      - New logos closed in Q3: 36 customers.
+      - Average new customer contract: $15,000 ACV (recurring SaaS) plus a $1,200 one-time setup fee (excluded from monthly recurring gross profit).
+      - Recurring SaaS Gross Margin: 80.0% (overall blended company gross margin including professional services is 72.0%; policy uses recurring SaaS gross margin for CAC payback).
+      End your response with the exact CAC payback period in months as the last number.
+
+- description: "H08: Sales commission tiered accelerators with pre-tier clawback adjustment"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 32000.00
+    tolerance: 0.01
+    prompt: |
+      Calculate the Account Executive's exact net Q2 commission payout in USD:
+      - Quarterly quota: $200,000 ARR.
+      - Commission tiers (marginal):
+        * 0% to 100% of quota ($0 to $200,000): 10%
+        * 100% to 150% of quota ($200,001 to $300,000): 15%
+        * Above 150% of quota (over $300,000): 20%
+      - Gross Q2 bookings closed: $340,000 ARR.
+      - Clawback Policy: A $60,000 ARR Q2 deal churned within 45 days. Under the compensation plan, early-churn clawbacks reduce net eligible quarterly ARR BEFORE computing quota attainment and commission tiers (not merely a flat 10% deduction).
+      End your response with the exact net Q2 commission in USD as the last number.
+
+- description: "H09: Multi-currency invoice consolidation with 2/10 Net 30 eligibility trap and VAT"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 22158.20
+    tolerance: 0.01
+    prompt: |
+      Calculate the exact total USD cash outflow for paying two EUR vendor invoices on May 10:
+      - Vendor terms: "2/10 Net 30" (2% early-payment discount on the pre-tax subtotal ONLY if paid within 10 calendar days of invoice date). Under applicable EU VAT rules, 20% VAT is computed on the discounted net subtotal when the early discount applies, or on the full subtotal otherwise.
+      - Invoice A: Dated May 1, pre-tax subtotal EUR 12,000.00 (paid May 10 = 9 days later).
+      - Invoice B: Dated April 25, pre-tax subtotal EUR 5,000.00 (paid May 10 = 15 days later).
+      - FX Rate: Settlement uses the May 10 payment-date FX rate of 1.10 USD per 1.00 EUR (ignore the May 1 booking rate of 1.08 USD/EUR).
+      - Bank Fee: US bank adds a flat $35.00 USD international wire fee after FX conversion.
+      End your response with the exact total USD cash outflow as the last number.
+
+- description: "H10: Contract termination conflict (ToS vs Enterprise Addendum) pro-rata refund minus ETF"
+  vars:
+    tier: hard
+    assert_mode: numeric_tolerance
+    expected: 36000.00
+    tolerance: 0.01
+    prompt: |
+      Resolve the contract conflict and calculate the exact net USD refund owed to the customer:
+      - Customer paid $96,000 upfront for a 12-month annual plan (Jan 1 – Dec 31, $8,000/month).
+      - Standard Terms of Service Section 6: "Annual subscriptions are strictly non-refundable after 30 days."
+      - Enterprise Addendum (explicitly supersedes Standard ToS on termination): "Customer may terminate for convenience with 60 days' written notice and receive a pro-rata refund for all full unused calendar months AFTER the 60-day notice period expires, MINUS an Early Termination Fee equal to 25% of the unused contract value remaining after the notice period."
+      - Customer delivers written termination notice on April 30. The 60-day notice period covers May and June (ending June 29), leaving July through December as full unused calendar months.
+      End your response with the exact net USD refund owed as the last number.

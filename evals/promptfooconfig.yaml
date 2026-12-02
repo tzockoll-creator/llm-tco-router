@@ -1,0 +1,30 @@
+description: "llm-tco-router Day 1 Baseline: always_budget vs always_frontier vs smart_router"
+
+prompts:
+  - "{{prompt}}"
+
+providers:
+  - id: file://provider.py
+    label: always_budget
+    config:
+      pythonExecutable: ../.venv/Scripts/python.exe
+      lane: always_budget
+
+  - id: file://provider.py
+    label: always_frontier
+    config:
+      pythonExecutable: ../.venv/Scripts/python.exe
+      lane: always_frontier
+
+  - id: file://provider.py
+    label: smart_router
+    config:
+      pythonExecutable: ../.venv/Scripts/python.exe
+      lane: smart_router
+
+defaultTest:
+  assert:
+    - type: python
+      value: file://assert_quality.py
+
+tests: file://dataset.yaml
